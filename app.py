@@ -1,0 +1,203 @@
+
+import streamlit as st
+import pandas as pd
+import joblib
+
+# --------------------------------
+# Page Configuration
+# --------------------------------
+st.set_page_config(
+    page_title="Financial Fraud Detection",
+    page_icon="💳",
+    layout="centered"
+)
+
+# --------------------------------
+# Load Trained Model
+# --------------------------------
+@st.cache_resource
+def load_model():
+    return joblib.load("random_forest_pipeline.joblib")
+
+
+try:
+    model = load_model()
+except Exception as e:
+    st.error(f"Unable to load the trained model: {e}")
+    st.stop()
+
+
+# --------------------------------
+# Application Interface
+# --------------------------------
+st.title("💳 Financial Fraud Detection")
+st.write(
+    "Enter transaction details below to predict "
+    "whether a financial transaction is potentially fraudulent."
+)
+
+st.info(
+    "This application uses a previously trained "
+    "Random Forest machine learning model."
+)
+
+st.header("Transaction Details")
+
+with st.form("fraud_detection_form"):
+
+    st.subheader("Numerical Features")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        amount = st.number_input(
+            "Transaction Amount",
+            value=100.0,
+            step=10.0
+        )
+
+        time_since_last_transaction = st.number_input(
+            "Time Since Last Transaction",
+            value=1.0
+        )
+
+        spending_deviation_score = st.number_input(
+            "Spending Deviation Score",
+            value=0.0
+        )
+
+        velocity_score = st.number_input(
+            "Velocity Score",
+            value=0.0
+        )
+
+        geo_anomaly_score = st.number_input(
+            "Geographical Anomaly Score",
+            value=0.0
+        )
+
+    with col2:
+        transaction_hour = st.number_input(
+            "Transaction Hour (0–23)",
+            min_value=0,
+            max_value=23,
+            value=12,
+            step=1
+        )
+
+        transaction_day = st.number_input(
+            "Transaction Day (1–31)",
+            min_value=1,
+            max_value=31,
+            value=15,
+            step=1
+        )
+
+        transaction_month = st.number_input(
+            "Transaction Month (1–12)",
+            min_value=1,
+            max_value=12,
+            value=6,
+            step=1
+        )
+
+        transaction_day_of_week = st.number_input(
+            "Day of Week (Monday=0, Sunday=6)",
+            min_value=0,
+            max_value=6,
+            value=2,
+            step=1
+        )
+
+    st.divider()
+    st.subheader("Categorical Features")
+
+    transaction_type = st.selectbox(
+        "Transaction Type",
+        ["deposit", "payment", "transfer", "withdrawal"]
+    )
+
+    merchant_category = st.selectbox(
+        "Merchant Category",
+        [
+            "entertainment", "grocery", "online", "other",
+            "restaurant", "retail", "travel", "utilities"
+        ]
+    )
+
+    location = st.selectbox(
+        "Location",
+        [
+            "Berlin", "Dubai", "London", "New York",
+            "Singapore", "Sydney", "Tokyo", "Toronto"
+        ]
+    )
+
+    device_used = st.selectbox(
+        "Device Used",
+        ["atm", "mobile", "pos", "web"]
+    )
+
+    payment_channel = st.selectbox(
+        "Payment Channel",
+        ["ACH", "UPI", "card", "wire_transfer"]
+    )
+
+    submitted = st.form_submit_button(
+        "Predict Transaction",
+        use_container_width=True
+    )
+
+
+# --------------------------------
+# Prediction
+# --------------------------------
+if submitted:
+
+    input_data = pd.DataFrame([{
+        "amount": amount,
+        "transaction_type": transaction_type,
+        "merchant_category": merchant_category,
+        "location": location,
+        "device_used": device_used,
+        "time_since_last_transaction": time_since_last_transaction,
+        "spending_deviation_score": spending_deviation_score,
+        "velocity_score": velocity_score,
+        "geo_anomaly_score": geo_anomaly_score,
+        "payment_channel": payment_channel,
+        "transaction_hour": transaction_hour,
+        "transaction_day": transaction_day,
+        "transaction_month": transaction_month,
+        "transaction_day_of_week": transaction_day_of_week
+    }])
+
+    try:
+        prediction = model.predict(input_data)[0]
+
+        st.divider()
+        st.header("Prediction Result")
+
+        if bool(prediction):
+            st.error("⚠️ Fraudulent Transaction Detected")
+        else:
+            st.success("✅ Legitimate Transaction")
+
+        if hasattr(model, "predict_proba"):
+            probabilities = model.predict_proba(input_data)[0]
+            fraud_index = list(model.classes_).index(True)
+            fraud_probability = probabilities[fraud_index]
+
+            st.write(
+                f"Model fraud probability: "
+                f"**{fraud_probability * 100:.2f}%**"
+            )
+
+            st.progress(float(fraud_probability))
+
+        st.caption(
+            "This prediction is generated by the trained model "
+            "and should not be treated as a guarantee."
+        )
+
+    except Exception as e:
+        st.error(f"Prediction error: {e}")
